@@ -1,0 +1,6 @@
+{
+	"tools": ["read", "grep", "find", "ls", "bash"],
+	"timeouts": { "idle_ms": 60000, "hard_ms": 300000 },
+	"provider": "openrouter",
+	"model": "deepseek/deepseek-v4-flash"
+}

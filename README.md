@@ -1,99 +1,139 @@
-<p align="center">
-  <a href="https://pi.dev">
-    <img alt="pi logo" src="https://pi.dev/logo-auto.svg" width="128">
-  </a>
-</p>
-<p align="center">
-  <a href="https://discord.com/invite/3cU7Bz4UPx"><img alt="Discord" src="https://img.shields.io/badge/discord-community-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-</p>
-<p align="center">
-  <a href="https://pi.dev">pi.dev</a> domain graciously donated by
-  <br /><br />
-  <a href="https://exe.dev"><img src="packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
-</p>
+# yw-agent — Agentlet
 
-> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](CONTRIBUTING.md).
+**親エージェント（Codex / Claude Code など）から CLI で叩ける、短命・構造化・観測可能・失敗に強いサブエージェント実行基盤。**
+
+このリポジトリは [Pi Agent Harness](https://github.com/earendil-works/pi-mono)（MIT）をフォークし、その上に **Agentlet** を構築するためのモノレポです。Pi の coding agent / runtime / マルチプロバイダ LLM API をそのまま土台として活用しつつ、新パッケージ `@earendil-works/agentlet` を追加しています。
 
 ---
 
-# Pi Agent Harness Mono Repo
+## Agentlet とは
 
-This is the home of the pi agent harness project including our self extensible coding agent.
+「賢い coding agent」ではなく、親エージェントから安全に叩ける **使い捨て worker runtime** です。
 
-* **[@earendil-works/pi-coding-agent](packages/coding-agent)**: Interactive coding agent CLI
-* **[@earendil-works/pi-agent-core](packages/agent)**: Agent runtime with tool calling and state management
-* **[@earendil-works/pi-ai](packages/ai)**: Unified multi-provider LLM API (OpenAI, Anthropic, Google, …)
+実装・調査・テスト・レビューといった小さな仕事を、Pi（や将来的に Codex / Claude など）の軽量 backend に投げます。ただし **実行契約は runtime 側が強制** します。
 
-To learn more about pi:
+- 短時間で終わる（idle / hard タイムアウト）
+- 黙らない（イベントストリームを heartbeat として監視）
+- 落ちるなら理由を返す（失敗を runner が分類）
+- 勝手に広範囲を編集しない（role ごとにツール権限を制限）
+- 必ず構造化 JSON で返す（`WorkerResult` 契約）
+- 何を読んだ・変えた・実行したかが残る（git diff / コマンド観測 / ログ保存）
 
-* [Visit pi.dev](https://pi.dev), the project website with demos
-* [Read the documentation](https://pi.dev/docs/latest), but you can also ask the agent to explain itself
+詳細なコンセプトは [CONCEPT.md](CONCEPT.md) を参照してください。
 
-## Share your OSS coding agent sessions
+### 仕組み
 
-If you use pi or other coding agents for open source work, please share your sessions.
-
-Public OSS session data helps improve coding agents with real-world tasks, tool use, failures, and fixes instead of toy benchmarks.
-
-For the full explanation, see [this post on X](https://x.com/badlogicgames/status/2037811643774652911).
-
-To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi-share-hf). Read its README.md for setup instructions. All you need is a Hugging Face account, the Hugging Face CLI, and `pi-share-hf`.
-
-You can also watch [this video](https://x.com/badlogicgames/status/2041151967695634619), where I show how I publish my `pi-mono` sessions.
-
-I regularly publish my own `pi-mono` work sessions here:
-
-- [badlogicgames/pi-mono on Hugging Face](https://huggingface.co/datasets/badlogicgames/pi-mono)
-
-## All Packages
-
-| Package | Description |
-|---------|-------------|
-| **[@earendil-works/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
-| **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
-
-For Slack/chat automation and workflows see [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat).
-
-## Permissions & Containerization
-
-Pi does not include a built-in permission system for restricting filesystem, process, network, or credential access. By default, it runs with the permissions of the user and process that launched it.
-
-If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for three patterns:
-
-- **OpenShell**: run the whole `pi` process in a policy-controlled sandbox.
-- **Gondolin extension**: keep `pi` and provider auth on the host while routing built-in tools and `!` commands into a local Linux micro-VM.
-- **Plain Docker**: run the whole `pi` process in a local container for simple isolation.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).
-
-## Development
-
-```bash
-npm install --ignore-scripts  # Install all dependencies without running lifecycle scripts
-npm run build        # Build all packages
-npm run check        # Lint, format, and type check
-./test.sh            # Run tests (skips LLM-dependent tests without API keys)
-./pi-test.sh         # Run pi from sources (can be run from any directory)
+```text
+Codex / Claude Code（親エージェント）
+  ↓  agentlet run <role> --task task.json
+Agentlet Runner   … timeout / heartbeat / schema / diff / 失敗分類 / ログ
+  ↓  pi --mode json（subprocess）
+Pi coding agent   … LLM worker / tool 実行 / JSON イベントストリーム
 ```
 
-## Supply-chain hardening
+Agentlet は Pi をライブラリとしてリンクせず、**CLI として `pi --mode json` を起動して NDJSON イベントを消費する薄い runner 層** です。これにより backend を差し替え可能に保ちます。
 
-We treat npm dependency changes as reviewed code changes.
+### 使い方
 
-- Direct external dependencies are pinned to exact versions. Internal workspace packages remain version-ranged.
-- `.npmrc` sets `save-exact=true` and `min-release-age=2` to avoid same-day dependency releases during npm resolution.
-- `package-lock.json` is the dependency ground truth. Pre-commit blocks accidental lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1` is set.
-- `npm run check` verifies pinned direct deps, native TypeScript import compatibility, and the generated coding-agent shrinkwrap.
-- The published CLI package includes `packages/coding-agent/npm-shrinkwrap.json`, generated from the root lockfile, to pin transitive deps for npm users.
-- Release smoke tests use `npm run release:local` to build, pack, and create isolated npm and Bun installs outside the repo before tagging a release.
-- Local release installs, documented npm installs, and `pi update --self` use `--ignore-scripts` where supported.
-- CI installs with `npm ci --ignore-scripts`, and a scheduled GitHub workflow runs `npm audit --omit=dev` plus `npm audit signatures --omit=dev`.
-- Shrinkwrap generation has an explicit allowlist for dependency lifecycle scripts; new lifecycle-script deps fail checks until reviewed.
+```bash
+# 調査（読み取り専用）
+agentlet run researcher "セッション永続化の実装箇所を特定して" --cwd ../my-repo
 
-## License
+# テスト実行と失敗診断
+agentlet run tester --task .agentlet/tasks/test-auth.json
 
-MIT
+# 局所修正（spark などの軽量モデルを指定）
+agentlet run fixer --task .agentlet/tasks/fix-session-types.json --model gpt-5.3-codex-spark
+```
+
+結果は常に1行の JSON として stdout に出力され、exit code は `ok` / `no_change` で `0`、それ以外で `1` です。
+
+```json
+{
+  "status": "failed",
+  "role": "tester",
+  "summary": "auth.test.ts はモックセッションに expiresAt が無く失敗。",
+  "changed_files": [],
+  "commands_run": ["pnpm test auth.test.ts"],
+  "tests": { "ran": true, "passed": false, "details": "1 件失敗" },
+  "failure_reason": "test_failed",
+  "next_action": "auth テストの fixture を修正する。"
+}
+```
+
+ロール・タスクファイル・backend 解決・権限ポリシーの詳細は [packages/agentlet/README.md](packages/agentlet/README.md) を参照してください。
+
+---
+
+## パッケージ構成
+
+| パッケージ | 説明 |
+|-----------|------|
+| **[@earendil-works/agentlet](packages/agentlet)** | 本リポジトリの主役。Pi を短命・構造化・観測可能な worker として実行するサブエージェント runtime |
+| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | 対話型 coding agent CLI（`pi`）。Agentlet の既定 backend |
+| **[@earendil-works/pi-agent-core](packages/agent)** | tool calling と状態管理を備えた agent runtime |
+| **[@earendil-works/pi-ai](packages/ai)** | マルチプロバイダ統合 LLM API（OpenAI / Anthropic / Google ほか） |
+| **[@earendil-works/pi-tui](packages/tui)** | 差分レンダリング対応のターミナル UI ライブラリ |
+
+---
+
+## セットアップと開発
+
+Node.js `>=22.19.0` が必要です。
+
+```bash
+npm install --ignore-scripts   # 依存をインストール（lifecycle スクリプトは実行しない）
+npm run build                  # 全パッケージをビルド
+npm run check                  # lint / format / 型チェック（テストは含まない）
+./test.sh                      # テスト実行（API キーが無い場合は LLM 依存テストをスキップ）
+```
+
+### Agentlet を動かす
+
+一番簡単なのは起動ラッパーです。pi をこのモノレポのソースから解決し、ルートの `.env.local`（`OPENROUTER_API_KEY` など）も読み込みます。
+
+```powershell
+./agentlet-test.ps1 run researcher "調べたいこと"      # Windows (PowerShell)
+```
+```bash
+./agentlet-test.sh run researcher "調べたいこと"        # macOS / Linux
+```
+
+backend は2種類:
+
+- `--backend pi`（既定）… OpenRouter などのプロバイダを従量で利用。Windows でも安定。
+- `--backend codex` … `codex exec` 経由で **Codex/ChatGPT サブスク枠**の `gpt-5.3-codex-spark` 等を利用（要 `codex login`）。コスパ重視向け。Windows では codex の sandbox が壊れているため既定で bypass（unsandboxed）になる点に注意（詳細は [packages/agentlet/README.md](packages/agentlet/README.md)）。
+
+env を直接指定して任意の `pi` / `codex` を差し替えることもできます（`AGENTLET_PI_BIN` / `AGENTLET_PI_PREFIX_ARGS` / `AGENTLET_CODEX_BIN` / `AGENTLET_CODEX_MODEL` / `AGENTLET_CODEX_SANDBOX`）。詳細は [packages/agentlet/README.md](packages/agentlet/README.md)。
+
+### Pi をソースから動かす
+
+```bash
+./pi-test.sh        # macOS / Linux
+./pi-test.ps1       # Windows (PowerShell)
+```
+
+### テストの実行（個別）
+
+```bash
+# パッケージのルートから特定テストを実行
+cd packages/agentlet
+node ../../node_modules/vitest/dist/cli.js --run
+```
+
+ルートで `npm test` や `npm run build` を無条件に流す前に、[AGENTS.md](AGENTS.md) の開発ルール（コミット範囲・lockfile の扱い・変更後の `npm run check` など）を確認してください。
+
+---
+
+## このリポジトリの位置づけ
+
+- 作るのは **新しい Claude Code ではなく**、Codex から叩ける Pi/Spark ベースの **短命 worker runtime** です。
+- キーワード: 短命 / 構造化 / 観測可能 / 失敗に強い / 権限が狭い / backend 差し替え可能。
+- Pi 本体（coding agent / runtime / ai）は上流の改善を取り込みやすいよう、可能な限り素のまま利用します。
+
+---
+
+## クレジット / ライセンス
+
+- 本リポジトリは [earendil-works/pi-mono](https://github.com/earendil-works/pi-mono)（MIT）のフォークです。Pi の作者・コントリビュータに感謝します。
+- ライセンス: MIT（[LICENSE](LICENSE)）

@@ -11,17 +11,22 @@ packages/*/dist-firefox/
 
 # Environment
 .env
+.env.local
+.env.*.local
+.env.*
 
 # Editor files
 .vscode/
 .zed/
 .idea/
-.claude/
+.claude/*
+!.claude/skills/
 *.swp
 *.swo
 *~
 
 # Package specific
+.agentlet/logs/
 .npm/
 coverage/
 .nyc_output/

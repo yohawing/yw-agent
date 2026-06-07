@@ -1,0 +1,128 @@
+# @earendil-works/agentlet
+
+Reliable subagents for coding agents: a short-lived, structured, observable worker runtime.
+
+Agentlet is not a coding agent. It is a thin runner that a parent agent (Codex, Claude Code, …) calls from the CLI to run small jobs — research, tests, review, local fixes — as disposable workers. It wraps a backend (pi today) and enforces the execution contract the parent needs: timeouts, role-scoped tools, git diff detection, failure classification, and a structured JSON result.
+
+## Why
+
+Calling a coding agent as a subagent is unreliable: it can go silent, never return a final result, edit too much, or fail without a clear reason. Agentlet makes the worker predictable to the parent: it always returns a machine-readable result the parent can branch on.
+
+## Usage
+
+```bash
+agentlet run <role> --task <file>
+agentlet run <role> "<task text>"
+```
+
+Roles: `researcher`, `tester`, `reviewer`, `fixer`.
+
+Examples:
+
+```bash
+agentlet run researcher "Find where sessions are persisted" --cwd ../my-repo
+agentlet run tester --task .agentlet/tasks/test-auth.json
+agentlet run fixer --task .agentlet/tasks/fix-session-types.json --model gpt-5.3-codex-spark
+```
+
+The result is always printed to stdout as one JSON line; exit code is `0` for `ok`/`no_change`, else `1`.
+
+### Options
+
+| Flag | Description |
+|------|-------------|
+| `--task <file>` | Task JSON file. When omitted, the trailing positional text is used as the task. |
+| `--backend <name>` | Backend to use. Only `pi` is available in the MVP (default). |
+| `--model <id>` | Model id passed to the backend. |
+| `--provider <name>` | Provider passed to the backend. |
+| `--cwd <dir>` | Working directory for the worker (default: the task's `cwd`, or the current directory). |
+| `--log-dir <dir>` | Directory for run logs (default: `.agentlet/logs/<timestamp>-<role>`). |
+| `--no-log` | Disable run logging. |
+| `--pretty` | Pretty-print the result JSON. |
+| `-h`, `--help` | Show help. |
+
+A role passed as the first positional (`agentlet run fixer …`) overrides the role in the task file.
+
+Each run also writes `events.jsonl`, `stderr.log`, and `result.json` to the log directory unless `--no-log` is set.
+
+```json
+{
+  "status": "failed",
+  "role": "tester",
+  "summary": "auth.test.ts failed because the mock session lacks expiresAt.",
+  "changed_files": [],
+  "commands_run": ["pnpm test auth.test.ts"],
+  "tests": { "ran": true, "passed": false, "details": "1 failing case" },
+  "failure_reason": "test_failed",
+  "next_action": "Patch the auth test fixture."
+}
+```
+
+## Task file
+
+`.agentlet/tasks/*.json`:
+
+```json
+{
+  "role": "fixer",
+  "task": "Fix only the type error in src/auth/session.ts",
+  "cwd": ".",
+  "test_command": "pnpm test auth",
+  "allowed_paths": ["src/auth/**"],
+  "timeouts": { "idle_ms": 60000, "hard_ms": 600000 }
+}
+```
+
+## Backends
+
+Choose with `--backend pi` (default) or `--backend codex`. Both are spawned as subprocesses and adapted to the same `WorkerResult`; the runner (timeouts, git-diff detection, failure classification) is backend-independent.
+
+### pi (default)
+
+Runs `pi --mode json`. Control which `pi` is launched:
+
+- `AGENTLET_PI_BIN` — executable to run (default `pi`).
+- `AGENTLET_PI_PREFIX_ARGS` — JSON array of args inserted before pi flags.
+
+Run pi from this monorepo's sources (works cross-platform; `node` is a real executable so no shell quoting):
+
+```bash
+AGENTLET_PI_BIN=node
+AGENTLET_PI_PREFIX_ARGS=["--import","<repo>/node_modules/tsx/dist/loader.mjs","<repo>/packages/coding-agent/src/cli.ts"]
+```
+
+### codex
+
+Runs `codex exec --json`, so workers can use a Codex/ChatGPT subscription (e.g. `gpt-5.3-codex-spark`) instead of metered API billing. Requires `codex login`.
+
+- `AGENTLET_CODEX_BIN` — executable (default `codex`).
+- `AGENTLET_CODEX_MODEL` — default model when none is given or an OpenRouter-style id (with `/`) is passed; defaults to `gpt-5.3-codex-spark`. Because role-policy models are OpenRouter ids, codex ignores them and uses this unless you pass a slash-free `--model`.
+- `AGENTLET_CODEX_SANDBOX` — `bypass` | `read-only` | `workspace-write` | `danger-full-access`. Otherwise the sandbox is derived from the role (read-only for researcher/reviewer, workspace-write for fixer).
+
+> **Windows:** codex's sandbox fails on Windows (`CreateProcessWithLogonW failed: 1326`), so the codex backend defaults to `--dangerously-bypass-approvals-and-sandbox` there (commands run unsandboxed). Agentlet's role prompts and git-diff verification still apply, but the OS-level sandbox guarantee does not. Set `AGENTLET_CODEX_SANDBOX=read-only` to opt out (commands will then fail on Windows). On Linux/macOS the role-derived sandbox is used.
+
+## Roles and permissions
+
+Each role has a policy (`src/policies/<role>.json`) that scopes the backend's tool allowlist and sets a default provider/model. Workers want reliable instruction-following and cheap/fast inference, not deep reasoning — so a light model is the default:
+
+| Role       | Tools                              | Can edit | Default model (provider) |
+|------------|-----------------------------------|----------|--------------------------|
+| researcher | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash (openrouter) |
+| reviewer   | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash (openrouter) |
+| tester     | read, grep, find, ls, bash        | no       | deepseek/deepseek-v4-flash (openrouter) |
+| fixer      | read, grep, find, ls, edit, write, bash | yes | deepseek/deepseek-v4-flash (openrouter) |
+
+Model/provider precedence: CLI `--model`/`--provider` > task file > role policy default. So `agentlet run researcher "…"` uses the role's default with no extra flags; override per task or per invocation as needed.
+
+Read-only restriction is enforced by pi via `--tools`. Fine-grained bash command allowlisting (e.g. restricting tester's bash to test commands) is planned for a follow-up.
+
+## What the runner guarantees
+
+Regardless of how the backend model behaves, the runner synthesizes:
+
+- `status` / `failure_reason` — classified from observed events, timeouts, and git state.
+- `changed_files` — from `git status` before/after (read-only; falls back to observed edit/write paths outside git).
+- `commands_run` — from observed bash tool calls.
+- `tests` — inferred from observed test commands and the model's hint.
+
+`summary` and `next_action` (and role-specific extras like `evidence`/`issues`) are taken from the model's final JSON block when present.
