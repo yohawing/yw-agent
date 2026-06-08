@@ -20,5 +20,6 @@ All notable changes to `@earendil-works/agentlet` are documented here.
 
 ### Fixed
 
+- CLI: `-h`/`--help` is now honored in any position (e.g. `agentlet run --help`, `agentlet stats --help`), not only as the first argument. Unrecognized options (e.g. a typo like `--bakcend`) fail fast with exit code 2 instead of being silently folded into the task text. Positionals remain order-independent, so `run reviewer --backend codex` and `run --backend codex reviewer` parse identically. Argument parsing was extracted to `cli-args.ts` and unit-tested.
 - A run now always emits a `WorkerResult` on timeout, even if the killed backend's streams never close (e.g. an orphaned grandchild keeps stdout open behind a Windows `.cmd` shim). The runner aborts the wait after the kill-grace window instead of hanging with no output.
 - Tightened researcher / reviewer role prompts toward token economy: narrow with grep before reading, read only the relevant region (no whole-file/whole-repo reads), and keep within a per-role input budget (~20k for read-only roles). Reviewer prioritizes the diff the parent supplies.

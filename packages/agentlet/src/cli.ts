@@ -8,6 +8,7 @@
 
 import { join } from "node:path";
 import { BACKEND_NAMES, getBackend } from "./backends/registry.ts";
+import { parseArgs } from "./cli-args.ts";
 import { openRunDb, resolveDbPath } from "./profile/db.ts";
 import { formatStatsTable } from "./profile/format.ts";
 import type { RunRecord } from "./profile/types.ts";
@@ -15,23 +16,7 @@ import { ensureAgentletExcluded } from "./runner/git-exclude.ts";
 import { createLogger, nullLogger } from "./runner/logger.ts";
 import { runWorker } from "./runner/run.ts";
 import { loadTaskFile, resolveTask, type TaskOverrides } from "./runner/task.ts";
-import { isRoleName, ROLE_NAMES, type RoleName, type TaskFile, type WorkerResult } from "./types.ts";
-
-interface ParsedArgs {
-	role?: RoleName;
-	taskFile?: string;
-	taskText?: string;
-	backend: string;
-	model?: string;
-	provider?: string;
-	cwd?: string;
-	logDir?: string;
-	noLog: boolean;
-	pretty: boolean;
-	db?: string;
-	noDb: boolean;
-	json: boolean;
-}
+import { ROLE_NAMES, type RoleName, type TaskFile, type WorkerResult } from "./types.ts";
 
 const HELP = `agentlet - reliable subagents for coding agents
 
@@ -72,62 +57,6 @@ The result is always printed to stdout as JSON. Exit code is 0 for status ok/no_
 otherwise 1.
 `;
 
-function parseArgs(argv: string[]): ParsedArgs {
-	const parsed: ParsedArgs = { backend: "pi", noLog: false, pretty: false, noDb: false, json: false };
-	const positionals: string[] = [];
-
-	for (let i = 0; i < argv.length; i++) {
-		const arg = argv[i];
-		switch (arg) {
-			case "--task":
-				parsed.taskFile = argv[++i];
-				break;
-			case "--backend":
-				parsed.backend = argv[++i];
-				break;
-			case "--model":
-				parsed.model = argv[++i];
-				break;
-			case "--provider":
-				parsed.provider = argv[++i];
-				break;
-			case "--cwd":
-				parsed.cwd = argv[++i];
-				break;
-			case "--log-dir":
-				parsed.logDir = argv[++i];
-				break;
-			case "--no-log":
-				parsed.noLog = true;
-				break;
-			case "--db":
-				parsed.db = argv[++i];
-				break;
-			case "--no-db":
-				parsed.noDb = true;
-				break;
-			case "--pretty":
-				parsed.pretty = true;
-				break;
-			case "--json":
-				parsed.json = true;
-				break;
-			default:
-				positionals.push(arg);
-				break;
-		}
-	}
-
-	if (positionals.length > 0 && isRoleName(positionals[0])) {
-		parsed.role = positionals[0];
-		positionals.shift();
-	}
-	if (positionals.length > 0) {
-		parsed.taskText = positionals.join(" ");
-	}
-	return parsed;
-}
-
 function defaultLogDir(cwd: string, role: RoleName): string {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	// AGENTLET_LOG_DIR relocates the log base out of the target repo when dogfooding elsewhere.
@@ -137,6 +66,10 @@ function defaultLogDir(cwd: string, role: RoleName): string {
 
 async function runCommand(argv: string[]): Promise<number> {
 	const args = parseArgs(argv);
+	if (args.unknownOption) {
+		process.stderr.write(`Unknown option "${args.unknownOption}". Run \`agentlet --help\`.\n`);
+		return 2;
+	}
 
 	const backend = getBackend(args.backend);
 	if (!backend) {
@@ -207,6 +140,10 @@ async function recordRun(dbOverride: string | undefined, record: RunRecord): Pro
 
 async function statsCommand(argv: string[]): Promise<number> {
 	const args = parseArgs(argv);
+	if (args.unknownOption) {
+		process.stderr.write(`Unknown option "${args.unknownOption}". Run \`agentlet --help\`.\n`);
+		return 2;
+	}
 	const cwd = args.cwd ?? process.cwd();
 	const dbPath = resolveDbPath(cwd, args.db);
 	const db = await openRunDb(dbPath);
@@ -224,7 +161,8 @@ async function statsCommand(argv: string[]): Promise<number> {
 }
 
 async function main(argv: string[]): Promise<void> {
-	if (argv.length === 0 || argv[0] === "-h" || argv[0] === "--help") {
+	// Help works with no command and regardless of -h/--help position (e.g. `run --help`).
+	if (argv.length === 0 || argv.includes("-h") || argv.includes("--help")) {
 		process.stdout.write(HELP);
 		process.exit(0);
 	}
