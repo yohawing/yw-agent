@@ -126,3 +126,20 @@ Regardless of how the backend model behaves, the runner synthesizes:
 - `tests` — inferred from observed test commands and the model's hint.
 
 `summary` and `next_action` (and role-specific extras like `evidence`/`issues`) are taken from the model's final JSON block when present.
+
+## Profiling (SQLite)
+
+Every run is appended to a SQLite database (built on Node's built-in `node:sqlite`, no extra dependency) so a session of worker calls becomes a queryable profile. Each row records the backend, the *effective* model used (codex rows show the real codex model, not the requested OpenRouter id), role, status, wall-clock duration, token usage, cost, change/command counts, and the full result JSON.
+
+- Default location: `.agentlet/agentlet.db` (gitignored). Override with `--db <file>` or `AGENTLET_DB`; disable a single run with `--no-db`.
+- `agentlet stats` aggregates by `(backend, model, role)` — run count, success rate, and average latency/tokens/cost:
+
+```
+$ agentlet stats
+backend  model                       role        runs   ok  avg_ms  avg_tok  avg_cost  sum_cost
+-------  --------------------------  ----------  ----  ---  ------  -------  --------  --------
+codex    gpt-5.3-codex-spark         researcher     1  1/1   20.0s   42,731         -         -
+pi       deepseek/deepseek-v4-flash  researcher     1  1/1    6.6s    7,323   $0.0005   $0.0005
+```
+
+`avg_cost`/`sum_cost` are `-` for subscription backends (codex) that don't report metered cost. Use `agentlet stats --json` to get the rows as JSON for further analysis. The raw `runs` table (including `result_json`) can be queried directly with any SQLite client for per-run drill-down.

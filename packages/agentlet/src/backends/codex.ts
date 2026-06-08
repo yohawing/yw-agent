@@ -207,6 +207,9 @@ function buildPrompt(options: BackendSpawnOptions): string {
 
 export const codexBackend: Backend = {
 	name: "codex",
+	effectiveModel(requested: string | undefined): string {
+		return codexModel(requested);
+	},
 	spawn(options: BackendSpawnOptions): BackendProcess {
 		const command = process.env.AGENTLET_CODEX_BIN ?? "codex";
 		// Prompt goes via stdin, not argv, to avoid shell-quoting corruption of the multi-line

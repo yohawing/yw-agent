@@ -43,4 +43,10 @@ export interface BackendProcess {
 export interface Backend {
 	name: string;
 	spawn(options: BackendSpawnOptions): BackendProcess;
+	/**
+	 * The model the backend will actually use for a requested model. Backends may override the
+	 * request (e.g. codex ignores OpenRouter-style ids), so this is what gets recorded for
+	 * profiling. Defaults to the requested model when omitted.
+	 */
+	effectiveModel?(requested: string | undefined): string | null;
 }

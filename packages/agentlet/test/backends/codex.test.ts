@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { adaptCodexLine, buildCodexArgs, codexModel, codexSandboxArgs } from "../../src/backends/codex.ts";
+import {
+	adaptCodexLine,
+	buildCodexArgs,
+	codexBackend,
+	codexModel,
+	codexSandboxArgs,
+} from "../../src/backends/codex.ts";
 import type { BackendSpawnOptions } from "../../src/backends/types.ts";
 
 const baseOptions: BackendSpawnOptions = {
@@ -27,6 +33,13 @@ describe("codexModel", () => {
 	it("respects AGENTLET_CODEX_MODEL for the default", () => {
 		process.env.AGENTLET_CODEX_MODEL = "gpt-5.3-codex";
 		expect(codexModel("anthropic/claude")).toBe("gpt-5.3-codex");
+	});
+});
+
+describe("codexBackend.effectiveModel", () => {
+	it("reports the real codex model used, not an OpenRouter request id", () => {
+		expect(codexBackend.effectiveModel?.("deepseek/deepseek-v4-flash")).toBe("gpt-5.3-codex-spark");
+		expect(codexBackend.effectiveModel?.(undefined)).toBe("gpt-5.3-codex-spark");
 	});
 });
 

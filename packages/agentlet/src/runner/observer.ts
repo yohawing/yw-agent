@@ -75,6 +75,29 @@ function asString(value: unknown): string | null {
 	return typeof value === "string" ? value : null;
 }
 
+/**
+ * A compact, auditable description of a non-bash read/search tool call, recorded into
+ * commands_run so the result carries a trail of what the worker actually inspected (read-only
+ * roles run no bash, so without this their commands_run would always be empty).
+ */
+function describeReadOp(toolName: string, args: Record<string, unknown>): string | null {
+	const primary =
+		asString(args.path) ??
+		asString(args.file_path) ??
+		asString(args.pattern) ??
+		asString(args.query) ??
+		asString(args.glob);
+	switch (toolName) {
+		case "read":
+		case "ls":
+		case "grep":
+		case "find":
+			return primary ? `${toolName} ${primary}` : toolName;
+		default:
+			return null;
+	}
+}
+
 /** Concatenate the text parts of an assistant message's content array. */
 function extractAssistantText(message: Record<string, unknown>): string {
 	const content = message.content;
@@ -102,6 +125,11 @@ export function observe(state: Observations, event: RawEvent): void {
 			} else if (toolName === "edit" || toolName === "write") {
 				const path = asString(args.path) ?? asString(args.file_path);
 				if (path) state.editedPaths.add(path);
+			} else {
+				// Record read/search operations too, so commands_run is an audit trail of what
+				// the worker inspected (read-only roles otherwise leave it empty).
+				const op = describeReadOp(toolName, args);
+				if (op) state.commandsRun.push(op);
 			}
 			return;
 		}

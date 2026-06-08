@@ -23,6 +23,22 @@ argument-hint: "<research|test|review|fix|タスク内容> [--backend pi|codex]"
 
 迷ったら read-only の researcher / reviewer から始める。大きな仕事は**短命1単位**に割ってから渡す。
 
+## トークン規律（委譲前にスコープを絞る）— 必須
+
+token はほぼ **input** が支配する。worker の role prompt も「まず絞れ」と指示してあるが、**親が読む範囲を絞ってから渡さないと節約はできない**。「全部読んで判断して」と丸投げしない。
+
+委譲前に親がやること:
+
+1. **diff を親が取って渡す。** 未コミットの変更が対象なら、親が `git diff`（unstaged）と `git diff --cached`（staged）を取得し、その **diff 本文を task に貼る**。reviewer は bash を持たないので、diff は必ず親が渡す。
+2. **rg で hit を特定して範囲指定。** 親が `rg <keyword>` で該当箇所を出し、worker には「対象は `path:Lstart-Lend` 周辺だけ。その ±40 行を読め。**ファイル全文・docs 全体・リポジトリ横断の丸読みは禁止**」と渡す。
+3. **タスク文に上限を毎回明記。** 例: 「input は最大 ~20k tokens。1 ファイルは該当範囲のみ読む（全文禁止）」。researcher / reviewer は ~20k 目安、tester / fixer は対象ファイル＋直接の依存に限定。
+4. **`allowed_paths` で対象を固定**（fixer 必須、調査でも有効）。
+
+委譲後:
+
+- `WorkerResult.usage.total_tokens` を必ず見る。researcher / reviewer で **> 30k なら絞りが甘い兆候** → 次回はさらに範囲を指定して再委譲。
+- `agentlet stats` で role 別の平均トークンを監視し、膨らんでいる role はタスクの渡し方を見直す。
+
 ## 起動
 
 リポジトリルートから起動ラッパーを使う（pi をソースから解決、`.env.local` の API キーを読み込む）。
@@ -59,6 +75,16 @@ argument-hint: "<research|test|review|fix|タスク内容> [--backend pi|codex]"
 }
 ```
 
+reviewer は diff を親が貼る（bash を持たないため）。task 文に diff 本文と上限を埋め込む:
+
+```json
+{
+  "role": "reviewer",
+  "task": "以下の未コミット diff だけをレビューする。関連ファイルは diff だけで判断できない時のみ、grep で該当箇所に絞って読む（全文禁止、input 上限 ~20k tokens）。\n\n--- git diff ---\n<ここに git diff / git diff --cached の本文を貼る>",
+  "cwd": "."
+}
+```
+
 ## 結果の扱い（status で分岐）
 
 - `ok` — 観測上は成功。`changed_files` を git で確認し、必要なら tests を再実行して受け入れる。
@@ -85,6 +111,21 @@ git diff --stat
 
 宣言と実態がズレたら、それは Agentlet のバグ（観測 / 分類 / プロンプトのどれか）。
 
+## 使用量とプロファイル（SQLite 自動記録）
+
+- 各 `WorkerResult` には `usage` が付く（`input/output/cached/reasoning/total_tokens` と、従量 backend では `cost_usd`。codex などサブスク backend は `cost_usd: null`）。受け入れ判断やコスト報告に使う。
+- **すべての run は自動で SQLite に追記される**（依存追加なしの `node:sqlite`）。既定 `.agentlet/agentlet.db`（gitignore 済み）。1 run = 1 行で backend / 実効モデル / role / status / duration / トークン / cost / 変更・コマンド件数 / 完全な result JSON を保存。
+  - 制御: `--db <file>` / `AGENTLET_DB`（パス変更）、`--no-db`（その run を記録しない）。
+- **集計**: `agentlet stats` で `(backend, model, role)` ごとに 実行数・成功率・平均レイテンシ/トークン/コストを表示。`--json` で機械可読。
+
+```powershell
+./agentlet-test.ps1 stats              # 集計表
+./agentlet-test.ps1 stats --json       # JSON
+```
+
+- codex 行は要求した OpenRouter id ではなく**実際に使った codex モデル**（例 `gpt-5.3-codex-spark`）で記録される（backend の `effectiveModel`）。`avg_cost`/`sum_cost` はサブスク backend では `-`。
+- backend/モデルの**速度・トークン・コストを比較**したいときは、同一タスクを `--backend pi` と `--backend codex` で回してから `stats` を見る。能力（正答率）の比較には、採点可能な難しめのタスクを複数回回す必要がある点に注意（自明なタスクでは差が出ない）。
+
 ## dogfooding フィードバック（改善ループ）
 
 委譲のたびに「契約が崩れた点」を拾い、該当箇所を直す。
@@ -95,6 +136,7 @@ git diff --stat
 - tests.ran/passed の推定がおかしい → `packages/agentlet/src/runner/result-builder.ts`
 - すぐ idle/timeout・既定モデル変更 → `packages/agentlet/src/policies/<role>.json`
 - backend 起動・イベント変換の不具合 → `packages/agentlet/src/backends/{pi,codex,spawn-util}.ts`
+- usage が出ない/誤る・stats の集計や記録列がおかしい → `packages/agentlet/src/runner/observer.ts`（usage 蓄積）/ `packages/agentlet/src/profile/{db,format,types}.ts`
 
 直したら該当ユニットテストを更新し、`packages/agentlet` で `node ../../node_modules/vitest/dist/cli.js --run` を通す。コード変更後はルートで `npm run check`。
 
@@ -111,5 +153,6 @@ Agentlet が `provider_error` / `timeout` / `missing_final_result` を繰り返�
 ## 成果報告
 
 - 委譲した role / backend / モデルと、返ってきた `status` / `failure_reason`。
+- `usage`（total_tokens と、従量なら cost_usd）。複数回したら `agentlet stats` の集計を添える。
 - 検証結果（git diff・再実行したテスト）。
 - dogfooding で見つけた Agentlet の改善点と、直したファイル（あれば）。

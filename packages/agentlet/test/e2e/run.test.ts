@@ -33,6 +33,30 @@ function fakeBackend(events: RawEvent[], exitCode = 0): Backend {
 	};
 }
 
+/** A backend whose event stream and wait() never complete, to exercise the timeout/abort path. */
+function hangingBackend(): Backend {
+	return {
+		name: "hang",
+		spawn(): BackendProcess {
+			async function* gen(): AsyncGenerator<RawEvent> {
+				yield { type: "agent_start" };
+				await new Promise<void>(() => {}); // never resolves: simulates a wedged child
+			}
+			async function* noStderr(): AsyncGenerator<string> {
+				// no stderr
+			}
+			return {
+				events: gen(),
+				stderr: noStderr(),
+				kill() {},
+				wait() {
+					return new Promise(() => {}); // never resolves
+				},
+			};
+		},
+	};
+}
+
 function task(overrides: Partial<ResolvedTask> = {}): ResolvedTask {
 	const cwd = mkdtempSync(join(tmpdir(), "agentlet-e2e-"));
 	return {
@@ -207,6 +231,15 @@ describe("runWorker (e2e with fake backend)", () => {
 		expect(result.usage?.total_tokens).toBe(53633);
 		expect(result.usage?.cost_usd).toBeNull();
 	});
+
+	it("always emits a timeout result even if the backend stream never closes after kill", async () => {
+		const result = await runWorker({
+			task: task({ role: "researcher", tools: ["read"], timeouts: { idle_ms: 50, hard_ms: 5000 } }),
+			backend: hangingBackend(),
+		});
+		expect(result.status).toBe("timeout");
+		expect(result.failure_reason).toBe("idle_timeout");
+	}, 10000);
 
 	it("detects an edit to an already-untracked file via observed edit paths", async () => {
 		const cwd = mkdtempSync(join(tmpdir(), "agentlet-git2-"));

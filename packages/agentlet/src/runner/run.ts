@@ -18,6 +18,8 @@ import { rolePromptPath } from "./task.ts";
 import { createTimeoutController, type TimeoutKind } from "./timeout.ts";
 
 const KILL_GRACE_MS = 3000;
+/** Extra wait after SIGKILL before the runner stops waiting on a wedged child and emits anyway. */
+const ABORT_GRACE_MS = 500;
 
 /**
  * The log directory as a forward-slash path relative to cwd (matching git porcelain output),
@@ -66,11 +68,22 @@ export async function runWorker(options: RunWorkerOptions): Promise<WorkerResult
 	});
 
 	let graceTimer: NodeJS.Timeout | undefined;
+	let abortTimer: NodeJS.Timeout | undefined;
+	// Resolves when a timeout-triggered kill fails to end the event stream within the grace
+	// window (e.g. an orphaned grandchild keeps stdout open on Windows .cmd shims). It lets the
+	// runner stop waiting and still emit a `status: timeout` result instead of hanging forever.
+	let releaseAbort: (() => void) | undefined;
+	const aborted = new Promise<void>((resolve) => {
+		releaseAbort = resolve;
+	});
+
 	const timeout = createTimeoutController(task.timeouts.idle_ms, task.timeouts.hard_ms, (kind) => {
 		timeoutKind = kind;
 		proc.kill("SIGTERM");
 		graceTimer = setTimeout(() => proc.kill("SIGKILL"), KILL_GRACE_MS);
 		graceTimer.unref?.();
+		abortTimer = setTimeout(() => releaseAbort?.(), KILL_GRACE_MS + ABORT_GRACE_MS);
+		abortTimer.unref?.();
 	});
 
 	const stderrPump = (async () => {
@@ -83,26 +96,38 @@ export async function runWorker(options: RunWorkerOptions): Promise<WorkerResult
 		}
 	})();
 
-	try {
-		for await (const event of proc.events) {
-			timeout.reset();
-			logger.event(event);
-			observe(observations, event);
+	const consume = (async () => {
+		try {
+			for await (const event of proc.events) {
+				timeout.reset();
+				logger.event(event);
+				observe(observations, event);
+			}
+		} catch (error) {
+			spawnError = error instanceof Error ? error.message : String(error);
+		} finally {
+			timeout.clear();
 		}
-	} catch (error) {
-		spawnError = error instanceof Error ? error.message : String(error);
-	} finally {
-		timeout.clear();
-	}
+	})();
+
+	// Proceed as soon as the stream drains on its own, or the abort fires after a timeout kill.
+	await Promise.race([consume, aborted]);
 
 	let exit = null as Awaited<ReturnType<typeof proc.wait>> | null;
-	try {
-		exit = await proc.wait();
-	} catch (error) {
-		spawnError = spawnError ?? (error instanceof Error ? error.message : String(error));
+	if (timeoutKind === null) {
+		// Normal completion: the stream ended on its own, so neither wait() nor stderr can hang.
+		try {
+			exit = await proc.wait();
+		} catch (error) {
+			spawnError = spawnError ?? (error instanceof Error ? error.message : String(error));
+		}
+		await stderrPump;
+	} else {
+		// Timed out: never block on wait()/stderr; a wedged child may keep them open indefinitely.
+		void proc.wait().catch(() => {});
 	}
 	if (graceTimer) clearTimeout(graceTimer);
-	await stderrPump;
+	if (abortTimer) clearTimeout(abortTimer);
 
 	if (spawnError && !observations.providerError) {
 		observations.providerError = spawnError;

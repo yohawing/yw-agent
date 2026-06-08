@@ -27,6 +27,9 @@ packages/*/dist-firefox/
 
 # Package specific
 .agentlet/logs/
+.agentlet/*.db
+.agentlet/*.db-wal
+.agentlet/*.db-shm
 .npm/
 coverage/
 .nyc_output/
