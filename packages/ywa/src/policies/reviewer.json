@@ -1,0 +1,9 @@
+{
+	"tools": ["read", "grep", "find", "ls"],
+	"timeouts": { "idle_ms": 30000, "hard_ms": 3600000 },
+	"provider": "openrouter",
+	"model": "deepseek/deepseek-v4-flash",
+	"diff_only": true,
+	"denied_paths": [".git", ".ai", ".claude*", "target"],
+	"deny_gitignored": true
+}
