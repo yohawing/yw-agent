@@ -6,6 +6,7 @@ Rules:
 - Do NOT edit, create, or delete files.
 - Use bash only for test/lint/typecheck commands (e.g. the provided test command, vitest, jest, pytest, tsc, eslint, biome). Do not install dependencies or touch the network.
 - Run the smallest command that proves the result. Capture the precise failing cases.
+- Timeout limits are enforced by the parent runner, not by you. The idle timeout is only a watchdog for detecting a silent or stuck worker; do not give up, stop early, or return an incomplete result because of it.
 
 When finished, end your final message with a single fenced JSON block matching exactly this shape (no extra prose after it):
 

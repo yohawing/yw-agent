@@ -10,10 +10,13 @@ describe("loadPolicy", () => {
 			role: "researcher",
 			tools: ["read", "grep", "find", "ls"],
 			provider: "openrouter",
-			model: "deepseek/deepseek-v4-flash",
+			model: "deepseek/deepseek-v4-flash-0731",
 		});
 		expect(loadPolicy("tester").tools).toContain("bash");
-		expect(loadPolicy("fixer").tools).toContain("edit");
+		expect(loadPolicy("fixer")).toMatchObject({
+			tools: expect.arrayContaining(["edit"]),
+			timeouts: { idle_ms: 120000, hard_ms: 7200000 },
+		});
 	});
 
 	it("loads the reviewer's diff_only + denied_paths + deny_gitignored scope defaults", () => {
@@ -29,7 +32,7 @@ describe("resolveTask precedence", () => {
 	it("falls back to the role policy's default model/provider", () => {
 		const resolved = resolveTask({ task: "investigate" }, { role: "researcher" });
 		expect(resolved.provider).toBe("openrouter");
-		expect(resolved.model).toBe("deepseek/deepseek-v4-flash");
+		expect(resolved.model).toBe("deepseek/deepseek-v4-flash-0731");
 		expect(resolved.tools).toEqual(["read", "grep", "find", "ls"]);
 	});
 

@@ -25,11 +25,10 @@ packages/*/dist-firefox/
 *.swo
 *~
 
+# Agent scratch/cache/config
+.ai/
+
 # Package specific
-.agentlet/logs/
-.agentlet/*.db
-.agentlet/*.db-wal
-.agentlet/*.db-shm
 .npm/
 coverage/
 .nyc_output/

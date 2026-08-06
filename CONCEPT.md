@@ -1,6 +1,6 @@
 以下、いままでの話をプロダクトコンセプトとして整理します。
 
-# Product Concept: **Agentlet**
+# Product Concept: **Ywa**
 
 **Codex / Claude Code から呼び出せる、短命・構造化・失敗に強いサブエージェント実行基盤。**
 
@@ -42,21 +42,21 @@ LLMの賢さよりも **実行契約の堅さ** が重要になる。
 ・失敗しても親が次の判断をできる
 ```
 
-Agentletは、この「親から見て扱いやすいworker」を作るためのruntime。
+Ywaは、この「親から見て扱いやすいworker」を作るためのruntime。
 
 ## コンセプト
 
 ```text
 Codex / Claude Code
   ↓
-Agentlet Runner
+Ywa Runner
   ↓
 Pi Agent / Codex exec / OpenCode / direct API
   ↓
 gpt-5.3-codex-spark など
 ```
 
-Agentletはagent本体ではなく、**agentを安全なworkerとして使うためのラッパー層**。
+Ywaはagent本体ではなく、**agentを安全なworkerとして使うためのラッパー層**。
 
 Pi Agentは、その中でも有力なbackend。
 理由は、軽量で、JSON/RPC modeがあり、toolやpromptを薄く保てるから。
@@ -109,6 +109,7 @@ tool_timeout
 no_file_changed
 test_failed
 permission_blocked
+scope_violation
 provider_error
 context_overflow
 ```
@@ -151,17 +152,17 @@ backend:
 CLI中心。
 
 ```bash
-agentlet run research --task task.json --backend pi
-agentlet run test --task task.json --backend pi
-agentlet run fix --task task.json --backend codex-spark
-agentlet run review --task task.json --backend pi
+ywa run research --task task.json --backend pi
+ywa run test --task task.json --backend pi
+ywa run fix --task task.json --backend codex-spark
+ywa run review --task task.json --backend pi
 ```
 
 Codexからはこう叩ける。
 
 ```bash
-agentlet run tester \
-  --task .agentlet/tasks/test-auth.json \
+ywa run tester \
+  --task .ywa/tasks/test-auth.json \
   --backend pi \
   --model gpt-5.3-codex-spark
 ```
@@ -183,7 +184,7 @@ agentlet run tester \
 ## Piカスタムの位置づけ
 
 Piを「全部入りcoding agent」として育てるのではなく、
-**Agentletの軽量backend** として育てる。
+**Ywaの軽量backend** として育てる。
 
 ```text
 Piの役割:
@@ -192,7 +193,7 @@ Piの役割:
   ・JSON/RPC event stream
   ・role prompt / skills
 
-Agentletの役割:
+Ywaの役割:
   ・timeout
   ・heartbeat監視
   ・schema validation
@@ -207,7 +208,7 @@ Agentletの役割:
 
 ## 5.3 Sparkの使いどころ
 
-`gpt-5.3-codex-spark` は、Agentletの軽量worker backendとして相性がよい。
+`gpt-5.3-codex-spark` は、Ywaの軽量worker backendとして相性がよい。
 
 向いているもの。
 
@@ -236,7 +237,7 @@ Agentletの役割:
 最初に作るべき最小構成。
 
 ```text
-1. agentlet run コマンド
+1. ywa run コマンド
 2. Pi backend
 3. role別prompt: researcher / tester / reviewer / fixer
 4. JSON schema validation
@@ -251,7 +252,7 @@ MVPでは、複雑なTUIやagent間通信は不要。
 ## ディレクトリ構成案
 
 ```text
-agentlet/
+ywa/
   runner/
     run.ts
     timeout.ts
@@ -331,7 +332,14 @@ agentlet/
 
 禁止:
   edit
+  diff_only時のfilesystem read/grep/find（明示許可=allowed_paths がない限り）
+  .git / .agentlet / .claude* / target の読み取り（既定でdenied_paths）
+  git がignoreするパスの読み取り（deny_gitignored: git check-ignore で機械判定）
 ```
+
+diff_only時にfilesystemへ手を伸ばす、またはdenied_pathsを読むと、
+runnerが scope_violation として分類し status=blocked で返す
+（timeoutに紛れず、何が範囲外だったかが extra.scope_violations に残る）。
 
 ### Fixer
 
@@ -357,7 +365,7 @@ Claude Code / OpenCode / Codex CLIとの違い。
 Claude Code / OpenCode:
   人間が対話して使うcoding agent
 
-Agentlet:
+Ywa:
   親エージェントがCLIから叩くworker runtime
 ```
 
@@ -365,7 +373,7 @@ Agentlet:
 Codex exec:
   完成度の高い非対話agent CLI
 
-Agentlet:
+Ywa:
   複数backendを統一契約で扱うrunner
 ```
 
@@ -373,7 +381,7 @@ Agentlet:
 Pi Agent:
   軽量coding agent harness
 
-Agentlet:
+Ywa:
   Piをサブエージェント化する実行基盤
 ```
 
@@ -398,7 +406,7 @@ Agentlet:
 ## タグライン案
 
 ```text
-Agentlet
+Ywa
 Reliable subagents for coding agents.
 ```
 
@@ -416,7 +424,7 @@ Coding agentのための、短命・構造化・観測可能なサブエージ�
 
 ## 最終コンセプト文
 
-**Agentletは、CodexやClaude CodeからCLI経由で呼び出せる、サブエージェント専用runtimeです。Pi AgentやCodex Sparkなどの軽量backendを使い、調査・テスト・レビュー・局所修正を短命workerとして実行します。各workerはroleごとにtool権限を制限され、結果は必ずJSON schemaで返されます。無言timeout、最終結果欠落、編集なし終了、テスト失敗、権限ブロックなどはrunnerが検出・分類し、親エージェントが次の判断をできる形で返します。**
+**Ywaは、CodexやClaude CodeからCLI経由で呼び出せる、サブエージェント専用runtimeです。Pi AgentやCodex Sparkなどの軽量backendを使い、調査・テスト・レビュー・局所修正を短命workerとして実行します。各workerはroleごとにtool権限を制限され、結果は必ずJSON schemaで返されます。無言timeout、最終結果欠落、編集なし終了、テスト失敗、権限ブロックなどはrunnerが検出・分類し、親エージェントが次の判断をできる形で返します。**
 
 ## まとめ
 

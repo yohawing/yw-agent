@@ -40,16 +40,16 @@ worker は必要だと判断すれば自分で読みに行く。親が過度に�
 
 ## 起動
 
-CLI が自動で `.env.local`（API キー）と pi backend をモノレポから検出するため、**ラッパースクリプト不要**。
+インストール済みまたは `npm link` 済みなら `ywa` を直接使う。
 
 ```powershell
-npx ywa run <role> --task .ai/ywa/tasks/<name>.json --pretty
-npx ywa run <role> "タスク内容" --cwd <path> --pretty
+ywa run <role> --task .ai/ywa/tasks/<name>.json --pretty
+ywa run <role> "タスク内容" --cwd <path> --pretty
 ```
 
-`npm link` 済みなら `npx` も省略可: `ywa run <role> ...`。
+`npx ywa` は local bin が無い cwd だと npm registry の `ywa` package 解決に行くため使わない。未 link の開発 checkout では repo root から `npm run ywa -- run <role> ...`、または `.env.local` と pi source backend も読む `./ywa-test.ps1 run <role> ...` / `./ywa-test.sh run <role> ...` を使う。
 
-ソースから直接: `npx tsx packages/ywa/src/cli.ts run <role> "..."`。
+ソースから直接: `node_modules/.bin/tsx packages/ywa/src/cli.ts run <role> "..."`。
 
 ### 進捗ログ（既定 ON）
 
@@ -63,7 +63,7 @@ ywa 39s  . working          # 無音区間（thinking 等）は10秒ごとにハ
 ywa 53s  * done
 ```
 
-マーカー: `*` フェーズ / `>` tool 呼び出し / `!` エラー・timeout kill / `~` compaction / `.` ハートビート。**timeout しても最後の行で「何をしていたか」が残る**ので、無音タイムアウトの原因がすぐ分かる。抑制は `--quiet`。
+マーカー: `*` フェーズ / `>` tool 呼び出し / `!` エラー・timeout event / `~` compaction / `.` ハートビート。**timeout しても最後の行で「何をしていたか」が残る**ので、無音タイムアウトの原因がすぐ分かる。抑制は `--quiet`。
 
 ### backend とモデル
 
@@ -104,7 +104,7 @@ reviewer は diff を親が貼る（bash を持たないため）:
 - `no_change` — 何も変わっていない。fixer なら期待と違う → タスクを具体化して再委譲、または自分で実装。
 - `failed` — `failure_reason` を見る（`test_failed` / `provider_error` / `missing_final_result` / `schema_validation_error` / `context_overflow`）。
 - `timeout` — 2種類ある。どちらも即 Codex 巻き取りではなく、まず委譲継続を試す:
-  - `idle_timeout`: worker が黙った（イベントが途絶えた）。スコープが広すぎるか、プロンプト改善が必要。
+  - `idle_timeout`: 親 runner 側の無音監視 watchdog。worker が「そろそろ諦める」ための制限時間ではない。worker が黙った（イベントが途絶えた）場合の観測結果なので、スコープが広すぎるか、プロンプト改善が必要。
   - `hard_timeout`: worker は活発に動いていたが時間切れ。タスクを分割するか、`timeouts.hard_ms` を伸ばす。
 - timeout 時はログ末尾を見て、対象ファイル/行・期待 artifact・残作業を具体化した continuation task を 1 回以上投げ直す。backend/model 切替（例: `pi` -> `codex`）も候補に入れる。
 - `blocked` — `permission_blocked`。ロール/権限不足。ロール選択を見直す。
@@ -135,8 +135,8 @@ git diff --stat
 - **集計**: `ywa stats` で `(backend, model, role)` ごとに 実行数・成功率・平均レイテンシ/トークン/コストを表示。`--json` で機械可読。
 
 ```powershell
-npx ywa stats              # 集計表
-npx ywa stats --json       # JSON
+ywa stats              # 集計表
+ywa stats --json       # JSON
 ```
 
 - codex 行は要求した OpenRouter id ではなく**実際に使った codex モデル**（例 `gpt-5.3-codex-spark`）で記録される（backend の `effectiveModel`）。`avg_cost`/`sum_cost` はサブスク backend では `-`。
@@ -150,7 +150,7 @@ npx ywa stats --json       # JSON
 - status / failure_reason の誤分類 → `packages/ywa/src/runner/failure-classifier.ts`
 - changed_files / commands_run が実態とズレる → `packages/ywa/src/runner/observer.ts` または `diff.ts`、`run.ts`
 - tests.ran/passed の推定がおかしい → `packages/ywa/src/runner/result-builder.ts`
-- すぐ idle/timeout・既定モデル変更 → `packages/ywa/src/policies/<role>.json`
+- idle/timeout が頻発する、または既定モデルを変える → `packages/ywa/src/policies/<role>.json`
 - backend 起動・イベント変換の不具合 → `packages/ywa/src/backends/{pi,codex,spawn-util}.ts`
 - usage が出ない/誤る・stats の集計や記録列がおかしい → `packages/ywa/src/runner/observer.ts`（usage 蓄積）/ `packages/ywa/src/profile/{db,format,types}.ts`
 

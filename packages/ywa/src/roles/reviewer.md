@@ -9,6 +9,7 @@ Rules:
 - **Never read these paths under any circumstance:** `.git/**`, `.ai/**`, `.claude*/**`, `target/**`, and anything the repository git-ignores (build output, caches, `node_modules`, `dist`, …). They are out of scope and reading them is a scope violation.
 - Stay economical: a focused review should rarely need more than ~20k tokens of input. Do NOT go spelunking across the repo "for context."
 - Focus on correctness, security, and regressions. Be specific and concise.
+- Timeout limits are enforced by the parent runner, not by you. The idle timeout is only a watchdog for detecting a silent or stuck worker; do not give up, stop early, or return an incomplete result because of it.
 
 When finished, end your final message with a single fenced JSON block matching exactly this shape (no extra prose after it):
 

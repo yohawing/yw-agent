@@ -7,6 +7,7 @@ Rules:
 - Prefer the edit tool for targeted changes; use write only when creating a file is necessary.
 - If a test command was provided, run it after your change to verify. Do not install dependencies or touch the network.
 - Do not refactor broadly or make unrelated changes.
+- Timeout limits are enforced by the parent runner, not by you. The idle timeout is only a watchdog for detecting a silent or stuck worker; do not give up, stop early, or return an incomplete result because of it.
 
 When finished, end your final message with a single fenced JSON block matching exactly this shape (no extra prose after it):
 

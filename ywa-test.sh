@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run agentlet from sources, with the pi backend also resolved from this repo's sources.
-# Usage: ./agentlet-test.sh run <role> [--task <file>] ["task text"] [--model <id>] [--provider <name>] ...
+# Run ywa from sources, with the pi backend also resolved from this repo's sources.
+# Usage: ./ywa-test.sh run <role> [--task <file>] ["task text"] [--model <id>] [--provider <name>] ...
 # Provider/model are passed straight through; set the matching API key env var yourself.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +31,7 @@ if [[ ! -x "$TSX_BIN" ]]; then
 fi
 
 PI_CLI="$SCRIPT_DIR/packages/coding-agent/src/cli.ts"
-AGENTLET_CLI="$SCRIPT_DIR/packages/agentlet/src/cli.ts"
+YWA_CLI="$SCRIPT_DIR/packages/ywa/src/cli.ts"
 
 # Paths placed in env vars are consumed by a native node process, so under git-bash on
 # Windows convert MSYS paths (/f/...) to forward-slash Windows paths (F:/...) that node and
@@ -49,10 +49,10 @@ case "$TSX_LOADER_NATIVE" in
   *)  TSX_URL="file:///$TSX_LOADER_NATIVE" ;;
 esac
 
-# Make agentlet spawn pi via `node --import <tsx> <pi cli>`, using the root tsconfig so the
+# Make ywa spawn pi via `node --import <tsx> <pi cli>`, using the root tsconfig so the
 # workspace path aliases (@earendil-works/*) resolve to TypeScript sources (no build needed).
-export AGENTLET_PI_BIN=node
+export YWA_PI_BIN=node
 export TSX_TSCONFIG_PATH="$(to_native "$SCRIPT_DIR/tsconfig.json")"
-export AGENTLET_PI_PREFIX_ARGS="[\"--import\",\"$TSX_URL\",\"$PI_CLI_NATIVE\"]"
+export YWA_PI_PREFIX_ARGS="[\"--import\",\"$TSX_URL\",\"$PI_CLI_NATIVE\"]"
 
-"$TSX_BIN" "$AGENTLET_CLI" "$@"
+"$TSX_BIN" "$YWA_CLI" "$@"

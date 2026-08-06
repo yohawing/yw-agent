@@ -154,6 +154,7 @@ describe("buildResult", () => {
 			scopeViolations: [],
 		});
 		expect(result.status).toBe("timeout");
+		expect(result.next_action).toContain("Continue with a narrower follow-up task");
 		expect(result.extra).toBeDefined();
 		const progress = result.extra?.partial_progress as Record<string, unknown>;
 		expect(progress).toBeDefined();

@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
-# Run agentlet from sources, with the pi backend also resolved from this repo's sources.
-# Usage: ./agentlet-test.ps1 run <role> [--task <file>] ["task text"] [--model <id>] [--provider <name>] ...
+# Run ywa from sources, with the pi backend also resolved from this repo's sources.
+# Usage: ./ywa-test.ps1 run <role> [--task <file>] ["task text"] [--model <id>] [--provider <name>] ...
 # Provider/model are passed straight through; set the matching API key env var yourself.
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -30,16 +30,16 @@ if (-not (Test-Path -LiteralPath $tsxBin)) {
 }
 
 $piCli = Join-Path $scriptDir "packages/coding-agent/src/cli.ts"
-$agentletCli = Join-Path $scriptDir "packages/agentlet/src/cli.ts"
+$ywaCli = Join-Path $scriptDir "packages/ywa/src/cli.ts"
 
-# Make agentlet spawn pi via `node --import tsx <pi cli>`, using the root tsconfig so the
+# Make ywa spawn pi via `node --import tsx <pi cli>`, using the root tsconfig so the
 # workspace path aliases (@earendil-works/*) resolve to TypeScript sources (no build needed).
 # tsx is passed as an absolute file URL (not the bare "tsx" specifier) because the worker's
 # cwd may be another repo with no node_modules/tsx; bare specifiers resolve from the child cwd.
 $tsxLoaderUrl = ([System.Uri](Join-Path $scriptDir "node_modules/tsx/dist/loader.mjs")).AbsoluteUri
-$env:AGENTLET_PI_BIN = "node"
+$env:YWA_PI_BIN = "node"
 $env:TSX_TSCONFIG_PATH = Join-Path $scriptDir "tsconfig.json"
-$env:AGENTLET_PI_PREFIX_ARGS = (ConvertTo-Json -Compress @("--import", $tsxLoaderUrl, $piCli))
+$env:YWA_PI_PREFIX_ARGS = (ConvertTo-Json -Compress @("--import", $tsxLoaderUrl, $piCli))
 
-& $tsxBin $agentletCli @args
+& $tsxBin $ywaCli @args
 exit $LASTEXITCODE

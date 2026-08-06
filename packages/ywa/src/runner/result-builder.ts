@@ -100,6 +100,13 @@ function fallbackSummary(
 	}
 }
 
+function fallbackNextAction(reason: FailureReason | null): string | null {
+	if (reason === "idle_timeout") {
+		return "Continue with a narrower follow-up task using extra.partial_progress; treat this as a silent-worker watchdog, not a terminal failure.";
+	}
+	return null;
+}
+
 function truncate(text: string, max: number): string {
 	const trimmed = text.trim();
 	return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max)}…`;
@@ -159,7 +166,7 @@ export function buildResult(input: BuildResultInput): WorkerResult {
 		commands_run: observations.commandsRun,
 		tests,
 		failure_reason: failureReason,
-		next_action: hint?.next_action ?? null,
+		next_action: hint?.next_action ?? fallbackNextAction(failureReason),
 	};
 
 	if (observations.usage.total_tokens > 0) {

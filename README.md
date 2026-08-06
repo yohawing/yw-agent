@@ -1,12 +1,12 @@
-# yw-agent — Agentlet
+# yw-agent — Ywa
 
 **親エージェント（Codex / Claude Code など）から CLI で叩ける、短命・構造化・観測可能・失敗に強いサブエージェント実行基盤。**
 
-このリポジトリは [Pi Agent Harness](https://github.com/earendil-works/pi-mono)（MIT）をフォークし、その上に **Agentlet** を構築するためのモノレポです。Pi の coding agent / runtime / マルチプロバイダ LLM API をそのまま土台として活用しつつ、新パッケージ `@earendil-works/agentlet` を追加しています。
+このリポジトリは [Pi Agent Harness](https://github.com/earendil-works/pi-mono)（MIT）をフォークし、その上に **Ywa** を構築するためのモノレポです。Pi の coding agent / runtime / マルチプロバイダ LLM API をそのまま土台として活用しつつ、新パッケージ `@yohawing/ywa` を追加しています。
 
 ---
 
-## Agentlet とは
+## Ywa とは
 
 「賢い coding agent」ではなく、親エージェントから安全に叩ける **使い捨て worker runtime** です。
 
@@ -25,25 +25,25 @@
 
 ```text
 Codex / Claude Code（親エージェント）
-  ↓  agentlet run <role> --task task.json
-Agentlet Runner   … timeout / heartbeat / schema / diff / 失敗分類 / ログ
+  ↓  ywa run <role> --task task.json
+Ywa Runner   … timeout / heartbeat / schema / diff / 失敗分類 / ログ
   ↓  pi --mode json（subprocess）
 Pi coding agent   … LLM worker / tool 実行 / JSON イベントストリーム
 ```
 
-Agentlet は Pi をライブラリとしてリンクせず、**CLI として `pi --mode json` を起動して NDJSON イベントを消費する薄い runner 層** です。これにより backend を差し替え可能に保ちます。
+Ywa は Pi をライブラリとしてリンクせず、**CLI として `pi --mode json` を起動して NDJSON イベントを消費する薄い runner 層** です。これにより backend を差し替え可能に保ちます。
 
 ### 使い方
 
 ```bash
 # 調査（読み取り専用）
-agentlet run researcher "セッション永続化の実装箇所を特定して" --cwd ../my-repo
+ywa run researcher "セッション永続化の実装箇所を特定して" --cwd ../my-repo
 
 # テスト実行と失敗診断
-agentlet run tester --task .agentlet/tasks/test-auth.json
+ywa run tester --task .ywa/tasks/test-auth.json
 
 # 局所修正（spark などの軽量モデルを指定）
-agentlet run fixer --task .agentlet/tasks/fix-session-types.json --model gpt-5.3-codex-spark
+ywa run fixer --task .ywa/tasks/fix-session-types.json --model gpt-5.3-codex-spark
 ```
 
 結果は常に1行の JSON として stdout に出力され、exit code は `ok` / `no_change` で `0`、それ以外で `1` です。
@@ -61,7 +61,7 @@ agentlet run fixer --task .agentlet/tasks/fix-session-types.json --model gpt-5.3
 }
 ```
 
-ロール・タスクファイル・backend 解決・権限ポリシーの詳細は [packages/agentlet/README.md](packages/agentlet/README.md) を参照してください。
+ロール・タスクファイル・backend 解決・権限ポリシーの詳細は [packages/ywa/README.md](packages/ywa/README.md) を参照してください。
 
 ---
 
@@ -69,8 +69,8 @@ agentlet run fixer --task .agentlet/tasks/fix-session-types.json --model gpt-5.3
 
 | パッケージ | 説明 |
 |-----------|------|
-| **[@earendil-works/agentlet](packages/agentlet)** | 本リポジトリの主役。Pi を短命・構造化・観測可能な worker として実行するサブエージェント runtime |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | 対話型 coding agent CLI（`pi`）。Agentlet の既定 backend |
+| **[@yohawing/ywa](packages/ywa)** | 本リポジトリの主役。Pi を短命・構造化・観測可能な worker として実行するサブエージェント runtime |
+| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | 対話型 coding agent CLI（`pi`）。Ywa の既定 backend |
 | **[@earendil-works/pi-agent-core](packages/agent)** | tool calling と状態管理を備えた agent runtime |
 | **[@earendil-works/pi-ai](packages/ai)** | マルチプロバイダ統合 LLM API（OpenAI / Anthropic / Google ほか） |
 | **[@earendil-works/pi-tui](packages/tui)** | 差分レンダリング対応のターミナル UI ライブラリ |
@@ -88,23 +88,29 @@ npm run check                  # lint / format / 型チェック（テストは�
 ./test.sh                      # テスト実行（API キーが無い場合は LLM 依存テストをスキップ）
 ```
 
-### Agentlet を動かす
+### Ywa を動かす
+
+repo root では `npx ywa` を使わず、local script から起動します。`npx ywa` は local bin が無い cwd だと npm registry の `ywa` package 解決に行くため、開発中の標準導線にはしません。
+
+```bash
+npm run ywa -- run researcher "調べたいこと"
+```
 
 一番簡単なのは起動ラッパーです。pi をこのモノレポのソースから解決し、ルートの `.env.local`（`OPENROUTER_API_KEY` など）も読み込みます。
 
 ```powershell
-./agentlet-test.ps1 run researcher "調べたいこと"      # Windows (PowerShell)
+./ywa-test.ps1 run researcher "調べたいこと"      # Windows (PowerShell)
 ```
 ```bash
-./agentlet-test.sh run researcher "調べたいこと"        # macOS / Linux
+./ywa-test.sh run researcher "調べたいこと"        # macOS / Linux
 ```
 
 backend は2種類:
 
 - `--backend pi`（既定）… OpenRouter などのプロバイダを従量で利用。Windows でも安定。
-- `--backend codex` … `codex exec` 経由で **Codex/ChatGPT サブスク枠**の `gpt-5.3-codex-spark` 等を利用（要 `codex login`）。コスパ重視向け。Windows では codex の sandbox が壊れているため既定で bypass（unsandboxed）になる点に注意（詳細は [packages/agentlet/README.md](packages/agentlet/README.md)）。
+- `--backend codex` … `codex exec` 経由で **Codex/ChatGPT サブスク枠**の `gpt-5.3-codex-spark` 等を利用（要 `codex login`）。コスパ重視向け。Windows では codex の sandbox が壊れているため既定で bypass（unsandboxed）になる点に注意（詳細は [packages/ywa/README.md](packages/ywa/README.md)）。
 
-env を直接指定して任意の `pi` / `codex` を差し替えることもできます（`AGENTLET_PI_BIN` / `AGENTLET_PI_PREFIX_ARGS` / `AGENTLET_CODEX_BIN` / `AGENTLET_CODEX_MODEL` / `AGENTLET_CODEX_SANDBOX`）。詳細は [packages/agentlet/README.md](packages/agentlet/README.md)。
+env を直接指定して任意の `pi` / `codex` を差し替えることもできます（`YWA_PI_BIN` / `YWA_PI_PREFIX_ARGS` / `YWA_CODEX_BIN` / `YWA_CODEX_MODEL` / `YWA_CODEX_SANDBOX`）。詳細は [packages/ywa/README.md](packages/ywa/README.md)。
 
 ### Pi をソースから動かす
 
@@ -117,7 +123,7 @@ env を直接指定して任意の `pi` / `codex` を差し替えることもで
 
 ```bash
 # パッケージのルートから特定テストを実行
-cd packages/agentlet
+cd packages/ywa
 node ../../node_modules/vitest/dist/cli.js --run
 ```
 

@@ -45,6 +45,8 @@ A role passed as the first positional (`ywa run fixer …`) overrides the role i
 
 Each run also writes `events.jsonl`, `stderr.log`, and `result.json` to the log directory unless `--no-log` is set.
 
+Timeouts are runner-side enforcement. `idle_ms` is a watchdog for detecting a silent or stuck backend stream; it is not guidance for the worker to stop early, give up, or return a partial result. The worker should continue until the task is complete or a real blocker is observed.
+
 ```json
 {
   "status": "failed",
@@ -107,10 +109,10 @@ Each role has a policy (`src/policies/<role>.json`) that scopes the backend's to
 
 | Role       | Tools                              | Can edit | Default model (provider) |
 |------------|-----------------------------------|----------|--------------------------|
-| researcher | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash (openrouter) |
-| reviewer   | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash (openrouter) |
-| tester     | read, grep, find, ls, bash        | no       | deepseek/deepseek-v4-flash (openrouter) |
-| fixer      | read, grep, find, ls, edit, write, bash | yes | deepseek/deepseek-v4-flash (openrouter) |
+| researcher | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash-0731 (openrouter) |
+| reviewer   | read, grep, find, ls              | no       | deepseek/deepseek-v4-flash-0731 (openrouter) |
+| tester     | read, grep, find, ls, bash        | no       | deepseek/deepseek-v4-flash-0731 (openrouter) |
+| fixer      | read, grep, find, ls, edit, write, bash | yes | deepseek/deepseek-v4-flash-0731 (openrouter) |
 
 Model/provider precedence: CLI `--model`/`--provider` > task file > role policy default. So `ywa run researcher "…"` uses the role's default with no extra flags; override per task or per invocation as needed.
 
@@ -139,7 +141,7 @@ $ ywa stats
 backend  model                       role        runs   ok  avg_ms  avg_tok  avg_cost  sum_cost
 -------  --------------------------  ----------  ----  ---  ------  -------  --------  --------
 codex    gpt-5.3-codex-spark         researcher     1  1/1   20.0s   42,731         -         -
-pi       deepseek/deepseek-v4-flash  researcher     1  1/1    6.6s    7,323   $0.0005   $0.0005
+pi       deepseek/deepseek-v4-flash-0731  researcher     1  1/1    6.6s    7,323   $0.0005   $0.0005
 ```
 
 `avg_cost`/`sum_cost` are `-` for subscription backends (codex) that don't report metered cost. Use `ywa stats --json` to get the rows as JSON for further analysis. The raw `runs` table (including `result_json`) can be queried directly with any SQLite client for per-run drill-down.
